@@ -1,5 +1,6 @@
 content/
 
+.git/
 __pycache__/
 *.py[cod]
 .pytest_cache/

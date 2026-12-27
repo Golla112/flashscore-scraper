@@ -1,6 +1,6 @@
-bottle
-cheroot
-curl_cffi
-beautifulsoup4
-lxml
-marshmallow
+beautifulsoup4==4.15.0
+bottle==0.13.5
+cheroot==11.1.2
+curl_cffi==0.17.1
+lxml==6.2.1
+marshmallow==4.4.0

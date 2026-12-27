@@ -1,14 +1,17 @@
 FROM python:3.12-slim
 
-ENV PYTHONUNBUFFERED=1
+ENV PYTHONUNBUFFERED=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
 
-COPY requirements.txt .
+RUN useradd --system --create-home --uid 10001 appuser
+WORKDIR /app
 
+COPY --chown=appuser:appuser requirements.txt .
 RUN python -m pip install --no-cache-dir -r requirements.txt
 
-RUN mkdir app
-WORKDIR /app
-COPY . /app
+COPY --chown=appuser:appuser . .
+
+USER appuser
 
 EXPOSE 8000
 

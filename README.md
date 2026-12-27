@@ -109,6 +109,31 @@ curl "http://localhost:8000/matches?sport=football"
 
 All 50 endpoints are now live at `http://localhost:8000`.
 
+## ⚙️ Configuration
+
+| Environment variable | Default | What it does |
+|---|---|---|
+| `PORT` | `8000` | Port the API listens on. |
+| `SCRAPER_API_TOKEN` | unset | When set, every API route except `/health` needs `X-API-Key: <token>` or `Authorization: Bearer <token>`. Leave unset for an open local API. |
+| `FLASHSCORE_PROXY` | unset | Optional proxy URL for upstream requests. |
+| `STATS_FINISHED_CACHE_TTL` | `1800` | Seconds to keep finished-match statistics in memory. `0` disables the cache. |
+| `STATS_LIVE_CACHE_TTL` | `15` | Seconds to keep in-progress match statistics in memory. `0` disables the cache. |
+
+The health check is `GET /health` (open, returns `{"status": "ok", "endpoints": [...]}`).
+
+Docker:
+
+```bash
+docker build -t flashscore-scraper .
+docker run --rm -p 8000:8000 -e SCRAPER_API_TOKEN=change-me flashscore-scraper
+```
+
+Render (Web Service):
+
+- Runtime: **Docker**, branch `main`, root directory empty (repository root).
+- Health Check Path: `/health`.
+- Set `SCRAPER_API_TOKEN` in Environment; the caller must send the same value as `X-API-Key`.
+
 ## 📚 Endpoints
 
 50 endpoints cover everything you need.

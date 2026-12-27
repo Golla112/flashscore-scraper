@@ -7,13 +7,35 @@ environment variable; the defaults work out of the box.
                       protection and did not rate-limit hundreds of sequential
                       requests from one IP, so you very likely don't need this.
                       Set it only if you start seeing failures at high volume.
+    SCRAPER_API_TOKEN when set, every API route except /health requires this
+                      token in the X-API-Key header or as
+                      `Authorization: Bearer <token>` (default: unset = open).
+    STATS_FINISHED_CACHE_TTL  seconds to keep finished-match statistics in
+                      memory (default 1800). 0 turns the cache off.
+    STATS_LIVE_CACHE_TTL  seconds to keep in-progress match statistics in
+                      memory (default 15). 0 turns the cache off.
 
 Everything else below is a plain constant with a working default — edit it
 here if you need to.
 """
 import os
 
-PORT = int(os.environ.get("PORT", "8000"))
+
+def _env_int(name, default):
+    try:
+        return int(os.environ.get(name, default))
+    except (TypeError, ValueError):
+        return default
+
+
+PORT = _env_int("PORT", 8000)
+
+# Optional API protection. Unset keeps the local API open as before.
+SCRAPER_API_TOKEN = (os.environ.get("SCRAPER_API_TOKEN") or "").strip() or None
+
+# Match statistics response cache (in-process).
+STATS_FINISHED_CACHE_TTL = _env_int("STATS_FINISHED_CACHE_TTL", 1800)
+STATS_LIVE_CACHE_TTL = _env_int("STATS_LIVE_CACHE_TTL", 15)
 
 # Retry policy for transport errors and blocks (every request).
 MAX_RETRIES = 3

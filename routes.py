@@ -8,11 +8,13 @@ hosted API — same message, same status. ONE param per input: `match`, `team`,
 `player`, `tournament`, `ranking` and `article` each take a bare Flashscore ID
 or a pasted flashscore.com link, and `sport` takes an ID, a slug or a name.
 """
+import hmac
 import json
 from urllib.parse import urlencode
 
 from bottle import request, response, route
 
+import config
 from flashscore import discovery, matches, misc, players, schemas, teams, tournaments
 from schema_fields import load_query
 from scraper_errors import BadRequest, Blocked, NotFound, UpstreamError
@@ -70,9 +72,39 @@ def paginate(result, path, raw_params):
     return out
 
 
+def _request_token():
+    """The API token from X-API-Key, or Authorization: Bearer <token>."""
+    api_key = (request.headers.get("X-API-Key") or "").strip()
+    if api_key:
+        return api_key
+    authorization = (request.headers.get("Authorization") or "").strip()
+    scheme, _, value = authorization.partition(" ")
+    if scheme.lower() == "bearer":
+        return value.strip()
+    return ""
+
+
+def _authorized():
+    expected = config.SCRAPER_API_TOKEN
+    if not expected:
+        return True
+    return hmac.compare_digest(_request_token().encode("utf-8"),
+                               expected.encode("utf-8"))
+
+
+def unauthorized_response():
+    response.status = 401
+    response.content_type = "application/json"
+    response.headers["WWW-Authenticate"] = "Bearer, X-API-Key"
+    return json.dumps({"error": "Unauthorized: send the API token in X-API-Key "
+                                "or Authorization: Bearer."})
+
+
 def call(schema_cls, impl, path, paginated=False):
     """Validate the query, run the endpoint, map failures to HTTP:
     bad params -> 400, missing entity -> 404, transport/blocks -> 502."""
+    if not _authorized():
+        return unauthorized_response()
     raw = query_dict()
     data, error = load_query(schema_cls, raw)
     if error:

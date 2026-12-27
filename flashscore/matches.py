@@ -15,7 +15,11 @@ Every detail endpoint returns that list as `available_tabs` so a caller can
 tell "this match has no line-ups" from "the request failed".
 """
 import re
+import threading
+import time
+from collections import OrderedDict
 
+import config
 from . import parsers as P
 from . import refs
 from .fetch import (FlashscoreNotFound, gather, get_feed, get_graphql,
@@ -376,12 +380,51 @@ def get_summary(match):
     return result
 
 
+# Finished-match statistics never change, so repeated calls are served from a
+# small bounded in-process cache. Live matches keep the short TTL.
+_STATS_CACHE = OrderedDict()
+_STATS_CACHE_LOCK = threading.Lock()
+_STATS_CACHE_MAX = 256
+
+
+def _stats_cache_get(key):
+    now = time.monotonic()
+    with _STATS_CACHE_LOCK:
+        hit = _STATS_CACHE.get(key)
+        if hit is None:
+            return None
+        if hit[0] <= now:
+            _STATS_CACHE.pop(key, None)
+            return None
+        _STATS_CACHE.move_to_end(key)
+        return hit[1]
+
+
+def _stats_cache_put(key, value):
+    ttl = (config.STATS_FINISHED_CACHE_TTL if value.get("status") == "finished"
+           else config.STATS_LIVE_CACHE_TTL)
+    if ttl <= 0:
+        return
+    with _STATS_CACHE_LOCK:
+        _STATS_CACHE[key] = (time.monotonic() + ttl, value)
+        _STATS_CACHE.move_to_end(key)
+        while len(_STATS_CACHE) > _STATS_CACHE_MAX:
+            _STATS_CACHE.popitem(last=False)
+
+
 def get_statistics(match, period=None):
     """`df_st_` — every published statistic, grouped by period and category.
 
     Values arrive as the site prints them ("38%", "81% (281/346)", "0.55"),
-    so each row keeps the display string AND a numeric reading of it."""
+    so each row keeps the display string AND a numeric reading of it.
+    Answers are cached in-process: finished matches for 30 minutes, live ones
+    for 15 seconds (config.STATS_*_CACHE_TTL)."""
     match_id = _mid(match)
+    wanted = str(period).strip().lower() if period else ""
+    cache_key = (match_id, wanted)
+    cached = _stats_cache_get(cache_key)
+    if cached is not None:
+        return cached
     core, text = run_parallel([lambda: _core(match_id),
                                lambda: _feed(f"df_st_{_SPORT_SLOT}_{match_id}")])
     periods = []
@@ -415,12 +458,12 @@ def get_statistics(match, period=None):
             "home": home_text, "away": away_text,
             "home_value": P.to_float(home_text), "away_value": P.to_float(away_text),
         })
-    if period:
-        wanted = str(period).strip().lower()
+    if wanted:
         periods = [p for p in periods if (p.get("period") or "").lower() == wanted] or []
     result = _core_summary(match_id, core)
     result["period_count"] = len(periods)
     result["periods"] = periods
+    _stats_cache_put(cache_key, result)
     return result
 
 

@@ -6,5 +6,7 @@ services:
       - "8000:8000"
     environment:
       - PORT=8000
+      # Optional — require the token on every route except /health.
+      # - SCRAPER_API_TOKEN=change-me
       # Optional — Flashscore does not rate-limit, so leave this unset.
       # - FLASHSCORE_PROXY=http://user:pass@host:port
